@@ -93,7 +93,10 @@ const el = {
   fleetTableBody: document.getElementById('fleet-table-body'),
   btnRefreshSnapshot: document.getElementById('btn-refresh-snapshot'),
 
-  // Modal
+  // Modal & Theme
+  btnToggleTheme: document.getElementById('btn-toggle-theme'),
+  themeIconMoon: document.getElementById('theme-icon-moon'),
+  themeIconSun: document.getElementById('theme-icon-sun'),
   btnQuickConfig: document.getElementById('btn-quick-config'),
   configModal: document.getElementById('config-modal'),
   btnCloseModal: document.getElementById('btn-close-modal'),
@@ -109,6 +112,7 @@ let hoverMemNetX = null;
 
 // Initialize Application
 document.addEventListener('DOMContentLoaded', () => {
+  syncThemeIcon();
   setupCanvases();
   setupEventListeners();
   loadInitialState();
@@ -196,6 +200,23 @@ function setupEventListeners() {
       state.streaming.isPaused = !state.streaming.isPaused;
       el.pauseIcon.textContent = state.streaming.isPaused ? '▶️' : '⏸️';
       el.btnPauseStream.title = state.streaming.isPaused ? 'Resume Stream' : 'Pause Stream';
+    });
+  }
+
+  // Theme Toggle
+  if (el.btnToggleTheme) {
+    el.btnToggleTheme.addEventListener('click', () => {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      if (isDark) {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.setItem('drite-theme', 'light');
+      } else {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        localStorage.setItem('drite-theme', 'dark');
+      }
+      syncThemeIcon();
+      renderCpuChart();
+      renderMemNetChart();
     });
   }
 
@@ -609,26 +630,65 @@ function renderFleetTable() {
 }
 
 // 7. Real-Time Canvas Charts
+function syncThemeIcon() {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  if (el.themeIconMoon) el.themeIconMoon.style.display = isDark ? 'none' : 'block';
+  if (el.themeIconSun) el.themeIconSun.style.display = isDark ? 'block' : 'none';
+  if (el.btnToggleTheme) {
+    el.btnToggleTheme.title = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+  }
+}
+
+function getChartTheme() {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  return isDark
+    ? {
+        gridLine: 'rgba(255, 255, 255, 0.06)',
+        axisText: '#64748b',
+        crosshair: 'rgba(255, 255, 255, 0.25)',
+        tooltipBg: '#111827',
+        tooltipText: '#f1f5f9',
+        cpuStroke: '#f97316',
+        cpuFill: 'rgba(249, 115, 22, 0.12)',
+        memStroke: '#a78bfa',
+        netStroke: '#38bdf8',
+        thresholdColor: '#f87171'
+      }
+    : {
+        gridLine: '#e2e8f0',
+        axisText: '#64748b',
+        crosshair: 'rgba(15, 23, 42, 0.25)',
+        tooltipBg: '#ffffff',
+        tooltipText: '#0f172a',
+        cpuStroke: '#ea580c',
+        cpuFill: 'rgba(234, 88, 12, 0.10)',
+        memStroke: '#7c3aed',
+        netStroke: '#0284c7',
+        thresholdColor: '#dc2626'
+      };
+}
+
 function renderCpuChart() {
   if (!cpuCtx || !cpuCanvas) return;
   const ctx = cpuCtx;
+  const theme = getChartTheme();
   const w = cpuCanvas.width / window.devicePixelRatio;
   const h = cpuCanvas.height / window.devicePixelRatio;
 
   ctx.clearRect(0, 0, w, h);
-  drawGrid(ctx, w, h);
+  drawGrid(ctx, w, h, theme);
 
   // Draw Threshold Line
   const threshY = h - (state.config.cpuThreshold / 100) * (h - 40) - 20;
   ctx.save();
   ctx.setLineDash([6, 4]);
-  ctx.strokeStyle = '#ef4444';
+  ctx.strokeStyle = theme.thresholdColor;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(40, threshY);
   ctx.lineTo(w - 20, threshY);
   ctx.stroke();
-  ctx.fillStyle = '#ef4444';
+  ctx.fillStyle = theme.thresholdColor;
   ctx.font = '10px JetBrains Mono';
   ctx.fillText(`Rule: ${state.config.cpuThreshold}%`, w - 85, threshY - 6);
   ctx.restore();
@@ -664,14 +724,14 @@ function renderCpuChart() {
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
-      ctx.strokeStyle = '#f97316';
+      ctx.strokeStyle = theme.cpuStroke;
       ctx.lineWidth = 2.5;
       ctx.stroke();
 
       // Area fill
       ctx.lineTo(40 + (data.length - 1) * step, h - 20);
       ctx.lineTo(40, h - 20);
-      ctx.fillStyle = 'rgba(249, 115, 22, 0.12)';
+      ctx.fillStyle = theme.cpuFill;
       ctx.fill();
     }
   } else {
@@ -685,13 +745,13 @@ function renderCpuChart() {
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
-      ctx.strokeStyle = agent.color || '#f97316';
+      ctx.strokeStyle = agent.color || theme.cpuStroke;
       ctx.lineWidth = 2.5;
       ctx.stroke();
 
       ctx.lineTo(40 + (agent.history.length - 1) * step, h - 20);
       ctx.lineTo(40, h - 20);
-      ctx.fillStyle = 'rgba(249, 115, 22, 0.15)';
+      ctx.fillStyle = theme.cpuFill;
       ctx.fill();
     }
   }
@@ -704,7 +764,7 @@ function renderCpuChart() {
     const timeVal = state.history.timestamps[idx] ? state.history.timestamps[idx].toLocaleTimeString() : '';
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.strokeStyle = theme.crosshair;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.moveTo(targetX, 10);
@@ -716,13 +776,13 @@ function renderCpuChart() {
     ctx.font = '11px JetBrains Mono';
     const textWidth = ctx.measureText(tipText).width;
     const boxX = Math.min(w - textWidth - 24, Math.max(40, targetX - textWidth / 2 - 10));
-    ctx.fillStyle = '#111726';
-    ctx.strokeStyle = '#f97316';
+    ctx.fillStyle = theme.tooltipBg;
+    ctx.strokeStyle = theme.cpuStroke;
     ctx.lineWidth = 1;
     ctx.setLineDash([]);
     ctx.fillRect(boxX, 10, textWidth + 20, 24);
     ctx.strokeRect(boxX, 10, textWidth + 20, 24);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = theme.tooltipText;
     ctx.fillText(tipText, boxX + 10, 26);
     ctx.restore();
   }
@@ -731,11 +791,12 @@ function renderCpuChart() {
 function renderMemNetChart() {
   if (!memNetCtx || !memNetCanvas) return;
   const ctx = memNetCtx;
+  const theme = getChartTheme();
   const w = memNetCanvas.width / window.devicePixelRatio;
   const h = memNetCanvas.height / window.devicePixelRatio;
 
   ctx.clearRect(0, 0, w, h);
-  drawGrid(ctx, w, h);
+  drawGrid(ctx, w, h, theme);
 
   const memData = state.history.memGlobal;
   const netData = state.history.netGlobal;
@@ -751,7 +812,7 @@ function renderMemNetChart() {
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
-  ctx.strokeStyle = '#a855f7';
+  ctx.strokeStyle = theme.memStroke;
   ctx.lineWidth = 2;
   ctx.stroke();
 
@@ -764,7 +825,7 @@ function renderMemNetChart() {
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
-  ctx.strokeStyle = '#06b6d4';
+  ctx.strokeStyle = theme.netStroke;
   ctx.lineWidth = 2;
   ctx.stroke();
 
@@ -777,7 +838,7 @@ function renderMemNetChart() {
     const timeVal = state.history.timestamps[idx] ? state.history.timestamps[idx].toLocaleTimeString() : '';
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.strokeStyle = theme.crosshair;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.moveTo(targetX, 10);
@@ -789,24 +850,24 @@ function renderMemNetChart() {
     ctx.font = '11px JetBrains Mono';
     const textWidth = ctx.measureText(tipText).width;
     const boxX = Math.min(w - textWidth - 24, Math.max(40, targetX - textWidth / 2 - 10));
-    ctx.fillStyle = '#111726';
-    ctx.strokeStyle = '#a855f7';
+    ctx.fillStyle = theme.tooltipBg;
+    ctx.strokeStyle = theme.memStroke;
     ctx.lineWidth = 1;
     ctx.setLineDash([]);
     ctx.fillRect(boxX, 10, textWidth + 20, 24);
     ctx.strokeRect(boxX, 10, textWidth + 20, 24);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = theme.tooltipText;
     ctx.fillText(tipText, boxX + 10, 26);
     ctx.restore();
   }
 }
 
-function drawGrid(ctx, w, h) {
+function drawGrid(ctx, w, h, theme) {
   ctx.save();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+  ctx.strokeStyle = theme.gridLine;
   ctx.lineWidth = 1;
   ctx.font = '10px JetBrains Mono';
-  ctx.fillStyle = '#64748b';
+  ctx.fillStyle = theme.axisText;
 
   for (let pct = 0; pct <= 100; pct += 25) {
     const y = h - (pct / 100) * (h - 40) - 20;
